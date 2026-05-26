@@ -1,0 +1,133 @@
+#Camilo Andres Tellez Sanguino
+#Eric
+
+module AmbientTalk-Core {
+
+  # ------------------------------------------------------------
+  # Dominios básicos
+  # ------------------------------------------------------------
+
+  domain Actor
+  domain Object
+  domain Message
+  domain Mailbox
+  domain State
+  domain Reference
+
+  # ------------------------------------------------------------
+  # Funciones principales
+  # ------------------------------------------------------------
+
+  # Cada actor tiene su buzón y su estado local.
+  declare mailbox-of: [Actor] -> Mailbox
+  declare state-of: [Actor] -> State
+
+  # Cada objeto le pertenece a exactamente un actor/vat.
+  declare owner-of: [Object] -> Actor
+
+  # Una referencia apunta a un objeto.
+  declare target-of: [Reference] -> Object
+
+  # Un mensaje tiene un actor que lo manda y un objeto que lo recibe.
+  declare sender-of: [Message] -> Actor
+  declare receiver-of: [Message] -> Object
+
+  # ------------------------------------------------------------
+  # Predicados principales
+  # ------------------------------------------------------------
+
+  # El actor a es dueño del objeto o.
+  declare owns: [Actor Object] -> Boolean
+
+  # La referencia r es una referencia cercana del actor a al objeto o.
+  declare near-ref: [Reference Actor Object] -> Boolean
+
+  # La referencia r es una referencia lejana del actor a al objeto o.
+  declare far-ref: [Reference Actor Object] -> Boolean
+
+  # El mensaje m está dentro del buzón mb.
+  declare in-mailbox: [Message Mailbox] -> Boolean
+
+  # El actor a puede acceder directamente al objeto o.
+  declare can-access-directly: [Actor Object] -> Boolean
+
+  # El actor a puede modificar directamente el objeto o.
+  declare can-modify-directly: [Actor Object] -> Boolean
+
+  # El mensaje m va dirigido al actor a.
+  declare addressed-to: [Message Actor] -> Boolean
+
+  # ------------------------------------------------------------
+  # Variables
+  # ------------------------------------------------------------
+
+  define [a b c] := [?a:Actor ?b:Actor ?c:Actor]
+  define [o p q] := [?o:Object ?p:Object ?q:Object]
+  define [m n] := [?m:Message ?n:Message]
+  define [mb mb2] := [?mb:Mailbox ?mb2:Mailbox]
+  define [r s] := [?r:Reference ?s:Reference]
+  define [st st2] := [?st:State ?st2:State]
+
+  # ------------------------------------------------------------
+  # Axiomas principales
+  # ------------------------------------------------------------
+
+  # La relación de propiedad se define con owner-of.
+  assert* ownership-definition := ((owns a o) <==> owner-of o = a)
+
+  # Si la referencia es cercana, el objeto le pertenece al actor que la usa.
+  assert* near-reference-ownership := ((near-ref r a o) ==> (owns a o))
+
+  # Si la referencia es lejana, el objeto no le pertenece al actor.
+  assert* far-reference-foreign-object := ((far-ref r a o) ==> ~ (owns a o))
+
+  # Toda referencia cercana apunta a su objeto destino.
+  assert* near-reference-target := ((near-ref r a o) ==> target-of r = o)
+
+  # Toda referencia lejana apunta a su objeto destino.
+  assert* far-reference-target := ((far-ref r a o) ==> target-of r = o)
+
+  # Solo se puede acceder directamente a objetos que uno tiene.
+  assert* direct-access-only-local := ((can-access-directly a o) ==> (owns a o))
+
+  # Solo se puede modificar directamente objetos que uno tiene.
+  assert* direct-modification-only-local := ((can-modify-directly a o) ==> (owns a o))
+
+  # Si un actor es dueño de un objeto, puede accederlo directo.
+  assert* local-object-direct-access :=
+    ((owns a o) ==> (can-access-directly a o))
+
+  # Un mensaje va dirigido a un actor si y solo si ese actor es dueño del objeto receptor.
+  assert* addressed-message-owner := ((addressed-to m a) <==> (owns a (receiver-of m)))
+
+  # Si un mensaje está en el buzón de un actor, entonces va dirigido a ese actor.
+  assert* mailbox-addressing := ((in-mailbox m (mailbox-of a)) ==> (addressed-to m a))
+
+  # ------------------------------------------------------------
+  # Nombres reservados para teoremas en archivos posteriores
+  # ------------------------------------------------------------
+
+  # Cada actor tiene su propio buzón, no lo comparte con nadie.
+  assert* mailbox-uniqueness := (mailbox-of a = mailbox-of b ==> a = b)
+
+  # Cada actor tiene su propio estado local, no lo comparte con nadie.
+  assert* state-uniqueness :=
+    (state-of a = state-of b ==> a = b)
+
+  # Si podés modificar algo, también podés accederlo.
+  assert* modification-implies-access :=
+    ((can-modify-directly a o) ==> (can-access-directly a o))
+
+  # Una referencia no puede ser cercana y lejana al mismo tiempo para el mismo actor y objeto.
+  assert* near-far-exclusive :=
+    ((near-ref r a o) ==> ~ (far-ref r a o))
+
+  # Si dos actores son dueños del mismo objeto, tienen que ser el mismo actor.
+  assert* ownership-exclusive :=
+    (((owns a o) & (owns b o)) ==> a = b)
+
+  # Una referencia lejana apunta a un objeto que le pertenece a otro actor.
+  assert* far-reference-different-owner :=
+    ((far-ref r a o) ==> owner-of o =/= a)
+
+}

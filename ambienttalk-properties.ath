@@ -1,0 +1,180 @@
+#Camilo Andres Tellez Sanguino 202312456
+#Eric
+
+load "ambienttalk-messages.ath"
+
+module AmbientTalk-Properties {
+
+  open AmbientTalk-Core
+  open AmbientTalk-Messages
+
+  # ------------------------------------------------------------
+  # Abreviaciones de variables
+  # ------------------------------------------------------------
+
+  define [a b c] := [?a:Actor ?b:Actor ?c:Actor]
+  define [o p q] := [?o:Object ?p:Object ?q:Object]
+  define [m n k] := [?m:Message ?n:Message ?k:Message]
+  define [mb mb2] := [?mb:Mailbox ?mb2:Mailbox]
+  define [r s] := [?r:Reference ?s:Reference]
+  define [t u] := [?t:Turn ?u:Turn]
+
+  # ------------------------------------------------------------
+  # Propiedad 1: los mensajes pendientes le pertenecen al actor receptor
+  # ------------------------------------------------------------
+
+  # Si un mensaje está pendiente para el actor a, el objeto receptor le pertenece a a.
+  define pending-message-owned-by-actor :=
+    (forall m a . (pending-for m a) ==> (owns a (receiver-of m)))
+
+  conclude pending-message-owned-by-actor
+    pick-any m:Message a:Actor
+      assume hyp := (pending-for m a)
+        (!chain-> [hyp
+          ==> (addressed-to m a) [pending-message-addressed]
+          ==> (owns a (receiver-of m)) [addressed-message-owner]])
+
+  # ------------------------------------------------------------
+  # Propiedad 2: los mensajes procesados van dirigidos al actor que los procesa
+  # ------------------------------------------------------------
+
+  # Si el actor a procesa el mensaje m, entonces m va dirigido a a.
+  define processed-message-belongs-to-actor :=
+    (forall a m . (processes a m) ==> (addressed-to m a))
+
+  conclude processed-message-belongs-to-actor
+    pick-any a:Actor m:Message
+      assume hyp := (processes a m)
+        (!chain-> [hyp
+          ==> (addressed-to m a) [processed-message-addressed]])
+
+  # ------------------------------------------------------------
+  # Propiedad 3: los mensajes procesados apuntan a objetos locales
+  # ------------------------------------------------------------
+
+  # Si el actor a procesa el mensaje m, el objeto receptor de m le pertenece a a.
+  define processed-message-target-owned-by-actor :=
+    (forall a m . (processes a m) ==> (owns a (receiver-of m)))
+
+  conclude processed-message-target-owned-by-actor
+    pick-any a:Actor m:Message
+      assume hyp := (processes a m)
+        (!chain-> [hyp
+          ==> (addressed-to m a) [processed-message-addressed]
+          ==> (owns a (receiver-of m)) [addressed-message-owner]])
+
+  # ------------------------------------------------------------
+  # Propiedad 4: processed-at implica que el mensaje va dirigido al actor
+  # ------------------------------------------------------------
+
+  # Si el actor a procesa m durante el turno t, entonces m va dirigido a a.
+  define processed-at-message-addressed :=
+    (forall a m t . (processed-at a m t) ==> (addressed-to m a))
+
+  conclude processed-at-message-addressed
+    pick-any a:Actor m:Message t:Turn
+      assume hyp := (processed-at a m t)
+        (!chain-> [hyp
+          ==> (processes a m) [processed-at-implies-processes]
+          ==> (addressed-to m a) [processed-message-addressed]])
+
+  # ------------------------------------------------------------
+  # Propiedad 5: el objeto destino en processed-at le pertenece al actor
+  # ------------------------------------------------------------
+
+  # Si el actor a procesa m durante el turno t, el objeto receptor de m le pertenece a a.
+  define processed-at-target-owned-by-actor :=
+    (forall a m t . (processed-at a m t) ==> (owns a (receiver-of m)))
+
+  conclude processed-at-target-owned-by-actor
+    pick-any a:Actor m:Message t:Turn
+      assume hyp := (processed-at a m t)
+        (!chain-> [hyp
+          ==> (processes a m) [processed-at-implies-processes]
+          ==> (addressed-to m a) [processed-message-addressed]
+          ==> (owns a (receiver-of m)) [addressed-message-owner]])
+
+  # ------------------------------------------------------------
+  # Propiedad 6: los envíos lejanos encolan el mensaje de forma remota
+  # ------------------------------------------------------------
+
+  # Mandar un mensaje por referencia lejana lo mete en el buzón del actor dueño del receptor.
+  define far-send-message-in-receiver-mailbox :=
+    (forall a r m .
+      ((sends a r m) & (far-ref r a (receiver-of m))) ==>
+        (in-mailbox m (mailbox-of (owner-of (receiver-of m)))))
+
+  conclude far-send-message-in-receiver-mailbox
+    pick-any a:Actor r:Reference m:Message
+      assume hyp := ((sends a r m) & (far-ref r a (receiver-of m)))
+        (!chain-> [hyp
+          ==> (in-mailbox m (mailbox-of (owner-of (receiver-of m))))
+              [far-send-enqueues-message]])
+
+  # ------------------------------------------------------------
+  # Propiedad 7: los envíos lejanos crean mensajes pendientes
+  # ------------------------------------------------------------
+
+  # Mandar un mensaje por referencia lejana crea un mensaje pendiente para el actor dueño del receptor.
+  define far-send-message-pending-for-receiver :=
+    (forall a r m .
+      ((sends a r m) & (far-ref r a (receiver-of m))) ==>
+        (pending-for m (owner-of (receiver-of m))))
+
+  conclude far-send-message-pending-for-receiver
+    pick-any a:Actor r:Reference m:Message
+      assume hyp := ((sends a r m) & (far-ref r a (receiver-of m)))
+        (!chain-> [hyp
+          ==> (pending-for m (owner-of (receiver-of m)))
+              [far-send-creates-pending-message]])
+
+  # ------------------------------------------------------------
+  # Propiedad 8: un actor procesa a lo sumo un mensaje por turno
+  # ------------------------------------------------------------
+
+  # Si el actor a procesa m y n en el mismo turno, entonces m y n son el mismo mensaje.
+  define actor-processes-at-most-one-message-per-turn :=
+    (forall a m n t .
+      ((processed-at a m t) & (processed-at a n t)) ==> (m = n))
+
+  conclude actor-processes-at-most-one-message-per-turn
+    pick-any a:Actor m:Message n:Message t:Turn
+      assume hyp := ((processed-at a m t) & (processed-at a n t))
+        (!chain-> [hyp
+          ==> (m = n) [one-message-per-turn]])
+
+  # ------------------------------------------------------------
+  # Propiedad 9: un mensaje procesado le pertenece a un solo actor por turno
+  # ------------------------------------------------------------
+
+  # Si los actores a y b procesan el mismo mensaje m en el mismo turno, entonces a y b son el mismo actor.
+  define message-processed-by-one-actor-per-turn :=
+    (forall a b m t .
+      ((processed-at a m t) & (processed-at b m t)) ==> (a = b))
+
+  conclude message-processed-by-one-actor-per-turn
+    pick-any a:Actor b:Actor m:Message t:Turn
+      assume hyp := ((processed-at a m t) & (processed-at b m t))
+        (!chain-> [hyp
+          ==> (a = b) [one-actor-per-turn-message]])
+
+  # ------------------------------------------------------------
+  # Propiedad 10: el orden del buzón solo relaciona mensajes que están en él
+  # ------------------------------------------------------------
+
+  # Si m está antes que n en el buzón mb, entonces ambos son miembros de ese buzón.
+  define ordered-messages-are-mailbox-members :=
+    (forall m n mb .
+      (before-in-mailbox m n mb) ==>
+        ((in-mailbox m mb) & (in-mailbox n mb)))
+
+  conclude ordered-messages-are-mailbox-members
+    pick-any m:Message n:Message mb:Mailbox
+      assume hyp := (before-in-mailbox m n mb)
+        (!chain-> [hyp
+          ==> ((in-mailbox m mb) & (in-mailbox n mb))
+              [mailbox-order-membership]])
+
+}
+
+open AmbientTalk-Properties

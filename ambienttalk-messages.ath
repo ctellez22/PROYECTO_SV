@@ -1,0 +1,146 @@
+#Camilo Andres Tellez Sanguino 202312456
+#Eric
+
+load "ambienttalk-core.ath"
+
+module AmbientTalk-Messages {
+
+  open AmbientTalk-Core
+
+  # ------------------------------------------------------------
+  # Dominio adicional
+  # ------------------------------------------------------------
+
+  # Un turno representa un paso atómico de ejecución del event loop de un actor.
+  domain Turn
+
+  # ------------------------------------------------------------
+  # Funciones de mensajes y buzones
+  # ------------------------------------------------------------
+
+  # enqueue m mb es el buzón que resulta de agregar el mensaje m a mb.
+  declare enqueue: [Message Mailbox] -> Mailbox
+
+  # remove-message m mb es el buzón que resulta de procesar/eliminar m.
+  declare remove-message: [Message Mailbox] -> Mailbox
+
+  # next-message mb es el próximo mensaje que selecciona el buzón.
+  declare next-message: [Mailbox] -> Message
+
+  # ------------------------------------------------------------
+  # Predicados de mensajes y procesamiento
+  # ------------------------------------------------------------
+
+  # El actor a manda el mensaje m a través de la referencia r.
+  declare sends: [Actor Reference Message] -> Boolean
+
+  # El mensaje m está pendiente en el buzón del actor a.
+  declare pending-for: [Message Actor] -> Boolean
+
+  # El actor a procesa el mensaje m.
+  declare processes: [Actor Message] -> Boolean
+
+  # El actor a procesa el mensaje m durante el turno t.
+  declare processed-at: [Actor Message Turn] -> Boolean
+
+  # El mensaje m está antes que n en el buzón mb.
+  declare before-in-mailbox: [Message Message Mailbox] -> Boolean
+
+  # ------------------------------------------------------------
+  # Abreviaciones de variables
+  # ------------------------------------------------------------
+
+  define [a b c] := [?a:Actor ?b:Actor ?c:Actor]
+  define [o p q] := [?o:Object ?p:Object ?q:Object]
+  define [m n k] := [?m:Message ?n:Message ?k:Message]
+  define [mb mb2] := [?mb:Mailbox ?mb2:Mailbox]
+  define [r s] := [?r:Reference ?s:Reference]
+  define [t u] := [?t:Turn ?u:Turn]
+
+  # ------------------------------------------------------------
+  # Axiomas de buzones
+  # ------------------------------------------------------------
+
+  # Encolar un mensaje lo mete en el buzón resultante.
+  assert* enqueue-contains-message :=
+    (in-mailbox m (enqueue m mb))
+
+  # Encolar un mensaje nuevo preserva todos los anteriores.
+  assert* enqueue-preserves-existing-messages :=
+    ((in-mailbox n mb) ==> (in-mailbox n (enqueue m mb)))
+
+  # Eliminar un mensaje hace que ya no esté en el buzón.
+  assert* remove-deletes-message :=
+    (~ (in-mailbox m (remove-message m mb)))
+
+  # Eliminar un mensaje preserva cualquier otro mensaje diferente.
+  assert* remove-preserves-other-messages :=
+    (((m =/= n) & (in-mailbox n mb)) ==> (in-mailbox n (remove-message m mb)))
+
+  # Un mensaje pendiente para el actor a es exactamente un mensaje en su buzón.
+  assert* pending-definition :=
+    ((pending-for m a) <==> (in-mailbox m (mailbox-of a)))
+
+  # Todo mensaje pendiente para un actor va dirigido a ese actor.
+  assert* pending-message-addressed :=
+    ((pending-for m a) ==> (addressed-to m a))
+
+  # ------------------------------------------------------------
+  # Axiomas de envío
+  # ------------------------------------------------------------
+
+  # Mandar por una referencia cercana es comunicación local/directa.
+  assert* near-send-local-target :=
+    (((sends a r m) & (near-ref r a o)) ==> (owns a (receiver-of m)))
+
+  # Mandar por una referencia lejana apunta a un objeto de otro actor.
+  assert* far-send-remote-target := (((sends a r m) & (far-ref r a o)) ==> (owner-of (receiver-of m) =/= a))
+
+  # Si se manda por referencia lejana, el mensaje queda encolado en el buzón del actor dueño del receptor.
+  assert* far-send-enqueues-message := (((sends a r m) & (far-ref r a (receiver-of m))) ==> (in-mailbox m (mailbox-of (owner-of (receiver-of m)))))
+
+  # Un envío lejano crea un mensaje pendiente para el actor receptor.
+  assert* far-send-creates-pending-message := (((sends a r m) & (far-ref r a (receiver-of m))) ==> (pending-for m (owner-of (receiver-of m))))
+
+  # ------------------------------------------------------------
+  # Axiomas de procesamiento y turnos
+  # ------------------------------------------------------------
+
+  # Un actor solo puede procesar mensajes que están en su buzón.
+  assert* process-only-pending-message := ((processes a m) ==> (pending-for m a))
+
+  # Todo mensaje procesado va dirigido al actor que lo procesa.
+  assert* processed-message-addressed := ((processes a m) ==> (addressed-to m a))
+
+  # Si hay un processed-at, entonces el actor procesa ese mensaje.
+  assert* processed-at-implies-processes := ((processed-at a m t) ==> (processes a m))
+
+  # En un turno, un actor procesa a lo sumo un mensaje.
+  assert* one-message-per-turn := (((processed-at a m t) & (processed-at a n t)) ==> (m = n))
+
+  # En un turno, un mensaje procesado le pertenece a un solo actor.
+  assert* one-actor-per-turn-message := (((processed-at a m t) & (processed-at b m t)) ==> (a = b))
+
+  # Después de procesar un mensaje, el estado del buzón es el resultado de eliminarlo.
+  assert* processing-removes-message := ((processes a m) ==> ~ (in-mailbox m (remove-message m (mailbox-of a))))
+
+  # ------------------------------------------------------------
+  # Axiomas de orden en el buzón
+  # ------------------------------------------------------------
+
+  # El orden del buzón es irreflexivo: un mensaje no está antes que sí mismo.
+  assert* mailbox-order-irreflexive := (~ (before-in-mailbox m m mb))
+
+  # El orden del buzón es transitivo.
+  assert* mailbox-order-transitive := (((before-in-mailbox m n mb) & (before-in-mailbox n k mb)) ==> (before-in-mailbox m k mb))
+
+  # Si m está antes que n en un buzón, ambos están en ese buzón.
+  assert* mailbox-order-membership := ((before-in-mailbox m n mb) ==> ((in-mailbox m mb) & (in-mailbox n mb)))
+
+  # Encolar un mensaje nuevo lo pone después de todos los existentes.
+  assert* enqueue-places-new-message-last := (((in-mailbox n mb) & (m =/= n)) ==> (before-in-mailbox n m (enqueue m mb)))
+
+
+} 
+
+open AmbientTalk-Messages
